@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<script>/* iPhone 防放大（全 App 統一，主任 2026-10-17）：iPhone／iPad 點輸入框不自動放大，兩指放大照常；Android 不加 maximum-scale（會連兩指放大都鎖掉） */
+(function(){var m=document.querySelector('meta[name=viewport]');if(m&&(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))&&m.content.indexOf('maximum-scale')<0)m.content+=',maximum-scale=1';})();</script>
+<style>html,body,*{touch-action:manipulation}/* 連點兩下不放大，兩指放大照常 */</style>
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="庫存">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>庫存</title>
+<style>
+:root{--bg:#f1f5f4;--card:#fff;--ink:#12211f;--mut:#667572;--line:#e1e8e6;--main:#0f766e;--bad:#c62828;--flash:#d3f3ea}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--main);color:#fff;padding:calc(16px + env(safe-area-inset-top)) 18px 16px}
+.in{max-width:560px;margin:0 auto}
+header .in{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+h1{margin:0;font-size:22px;font-weight:700;letter-spacing:.5px}
+#time{font-size:14px;opacity:.95;white-space:nowrap;font-variant-numeric:tabular-nums}
+#time i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#7ef0c4;margin-right:6px;vertical-align:1px;animation:p 2s infinite}
+#time.old i{background:#ffb4a8;animation:none}
+@keyframes p{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){#time i,.row{animation:none!important;transition:none!important}}
+main{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;border-top:1px solid var(--line);transition:background 1.2s}
+.row:first-child{border-top:0}
+.row.hit{background:var(--flash);transition:none}
+.row .n{font-size:19px;font-weight:600}
+.row .q{font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.row .q.zero{color:var(--bad)}
+.row .q.none{color:var(--mut);font-weight:400}
+.stale .q{opacity:.4}
+.msg{background:#fff3f1;border:1px solid #f3c8c1;color:var(--bad);border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:16px}
+.load{padding:40px 0;text-align:center;color:var(--mut);font-size:17px}
+</style>
+</head>
+<body>
+<header><div class="in"><h1 id="name">庫存</h1><div id="time"></div></div></header>
+<main><div class="in" id="view"><div class="load">讀取中…</div></div></main>
+<script>
+'use strict';
+// 網址 # 後面是連結碼：一組連結碼只看得到自己那一份。資料位址用連結碼加密放在下面，沒有連結碼解不開；停用由資料那一端控制。
+const LINKS=/*LINKS*/{"d499047cb97f894c": "dtqiKA7ocAs1UAXJ5aIJalAbB7zo0vocFjoqrYzo3Z/AHP5+7JOCu0gw2oZMqwRny+0I2dCKCFqpter3WaLZwCqXtzp9W0bABgnLmz8KMeQMBv8lxyY6r2dgco2GSPWbT5WDIxTKbt0wCZvSi388zZFdON2ApLRRwyhJ/pgwrkOV+X6K+wg5BJzvTR8=", "eff029ae14b6c2e0": "aPePDOae5hwzjxV2jszTTAg30JIMqjHbj8wTpER1ph2FmPl6dHe/Nq+Pg88VrOGB0dQGvNCoc5Pa93EO+ubeGI73rZQJLSn0AWYg/5bdPu5cw9mhPTzwIIQ6sGRE7aiwzpkTyoTT3QDQ5hlnY5vl/vLe7rZZ3aSTLAy+OBl7PqohXkIl0CTZmE23Y3I="}/*END*/;
+const EVERY=20000, OLD=90000, LS='stockView_';
+const $=id=>document.getElementById(id), enc=s=>new TextEncoder().encode(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc(s)));
+let token='', url='', data=null, fresh=false, seen=false, fail='', dead=false, busy=false, timer=0;
+
+async function openLink(){
+  token=decodeURIComponent((location.hash||'').replace(/^#/,'').split(/[?&]/)[0]).trim();
+  url=''; data=null; fresh=seen=busy=false; fail=''; dead=false;
+  if(!token){ dead=true; return; }
+  const id=Array.from((await sha('i:'+token)).slice(0,8),b=>b.toString(16).padStart(2,'0')).join('');
+  const c=LINKS[id]; if(!c){ dead=true; return; }
+  const raw=Uint8Array.from(atob(c),ch=>ch.charCodeAt(0));
+  const key=await crypto.subtle.importKey('raw',await sha('k:'+token),'AES-GCM',false,['decrypt']);
+  url=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.slice(0,12)},key,raw.slice(12)));
+  try{ data=JSON.parse(localStorage.getItem(LS+id)||'null'); }catch(e){}
+  openLink.id=id;
+}
+const p2=n=>String(n).padStart(2,'0');
+function fmtTime(t){ const d=new Date(t); return `${d.getMonth()+1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; }
+function render(hit){
+  if(dead){ $('time').textContent=''; $('view').innerHTML='<div class="msg">這個連結不能用了，請跟急診要新的連結。</div>'; return; }
+  if(data){
+    $('name').textContent=data.name+' 庫存'; document.title=data.name+' 庫存';
+    const old=!!fail||Date.now()-data.t>OLD;
+    $('time').className=old?'old':''; $('time').innerHTML='<i></i>'+fmtTime(data.t);
+  }
+  const body=!data?(fail?'':'<div class="load">讀取中…</div>')
+    :`<div class="list${fresh?'':' stale'}">`+data.items.map((x,i)=>
+      `<div class="row${hit&&hit.includes(i)?' hit':''}"><span class="n">${esc(x.n)}</span>`+
+      (x.q==null?'<span class="q none">—</span>':`<span class="q${x.q<=0?' zero':''}">${esc(x.q)}</span>`)+'</div>').join('')+'</div>';
+  $('view').innerHTML=(fail?`<div class="msg">連不上，${data?'下面是 '+fmtTime(data.t)+' 的數字，':''}會自動再試。</div>`:'')+body;
+  if(hit&&hit.length) setTimeout(()=>document.querySelectorAll('.row.hit').forEach(x=>x.classList.remove('hit')),1500);
+}
+async function load(){
+  if(!url||busy||dead) return; busy=true;
+  const ac=new AbortController(), to=setTimeout(()=>ac.abort(),25000), u=url;
+  try{
+    const r=await fetch(`${u}?a=stock&v=${encodeURIComponent(token)}`,{credentials:'omit',cache:'no-store',redirect:'follow',signal:ac.signal});
+    const d=await r.json();
+    if(u!==url) return;
+    if(d&&d.err==='link'){ dead=true; try{ localStorage.removeItem(LS+openLink.id); }catch(e){} render(); return; }
+    if(!d||!d.ok||!Array.isArray(d.items)) throw new Error('bad');
+    const hit=data&&seen?d.items.map((x,i)=>data.items[i]&&data.items[i].n===x.n&&data.items[i].q!==x.q?i:-1).filter(i=>i>=0):[];
+    data={name:d.name,t:d.t,items:d.items}; fresh=seen=true; fail='';
+    try{ localStorage.setItem(LS+openLink.id,JSON.stringify(data)); }catch(e){}
+    render(hit);
+  }catch(e){ if(u===url){ fail='x'; render(); } }
+  finally{ clearTimeout(to); busy=false; }
+}
+function tick(){ clearInterval(timer); timer=setInterval(()=>{ if(!document.hidden) load(); },EVERY); }
+async function start(){ try{ await openLink(); }catch(e){ dead=true; } render(); load(); tick(); }
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) return; if(data&&Date.now()-data.t>OLD){ fresh=false; render(); } load(); tick(); });
+window.addEventListener('online',load);
+window.addEventListener('pageshow',e=>{ if(e.persisted) load(); });
+window.addEventListener('hashchange',start);
+start();
+</script>
+</body>
+</html>
