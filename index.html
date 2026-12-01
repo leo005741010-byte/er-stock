@@ -13,7 +13,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="庫存">
 <link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>庫存</title>
 <style>
 :root{--bg:#f1f5f4;--card:#fff;--ink:#12211f;--mut:#667572;--line:#e1e8e6;--main:#0f766e;--bad:#c62828;--flash:#d3f3ea}
@@ -46,11 +46,12 @@ main{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
 <body>
 <header><div class="in"><h1 id="name">庫存</h1><div id="time"></div></div></header>
 <main><div class="in" id="view"><div class="load">讀取中…</div></div></main>
+<script src="a2hs.js"></script>
 <script>
 'use strict';
 // 網址 # 後面是連結碼：一組連結碼只看得到自己那一份。資料位址用連結碼加密放在下面，沒有連結碼解不開；停用由資料那一端控制。
 const LINKS=/*LINKS*/{"d499047cb97f894c": "dtqiKA7ocAs1UAXJ5aIJalAbB7zo0vocFjoqrYzo3Z/AHP5+7JOCu0gw2oZMqwRny+0I2dCKCFqpter3WaLZwCqXtzp9W0bABgnLmz8KMeQMBv8lxyY6r2dgco2GSPWbT5WDIxTKbt0wCZvSi388zZFdON2ApLRRwyhJ/pgwrkOV+X6K+wg5BJzvTR8=", "eff029ae14b6c2e0": "aPePDOae5hwzjxV2jszTTAg30JIMqjHbj8wTpER1ph2FmPl6dHe/Nq+Pg88VrOGB0dQGvNCoc5Pa93EO+ubeGI73rZQJLSn0AWYg/5bdPu5cw9mhPTzwIIQ6sGRE7aiwzpkTyoTT3QDQ5hlnY5vl/vLe7rZZ3aSTLAy+OBl7PqohXkIl0CTZmE23Y3I="}/*END*/;
-const EVERY=30000, OLD=120000, LS='stockView_';
+const EVERY=30000, OLD=120000, LS='stockView_', LAST='stockView_last';   // LAST＝這支手機最後用的連結碼：裝成 App 從圖示打開時網址沒有 #，用這個
 const $=id=>document.getElementById(id), enc=s=>new TextEncoder().encode(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc(s)));
@@ -59,6 +60,7 @@ let token='', url='', data=null, fresh=false, seen=false, fail='', dead=false, b
 async function openLink(){
   token=decodeURIComponent((location.hash||'').replace(/^#/,'').split(/[?&]/)[0]).trim();
   url=''; data=null; fresh=seen=busy=false; fail=''; dead=false;
+  if(!token){ try{ token=localStorage.getItem(LAST)||''; }catch(e){} if(token) history.replaceState(null,'','#'+token); }
   if(!token){ dead=true; return; }
   const id=Array.from((await sha('i:'+token)).slice(0,8),b=>b.toString(16).padStart(2,'0')).join('');
   const c=LINKS[id]; if(!c){ dead=true; return; }
@@ -91,12 +93,13 @@ async function load(){
     const r=await fetch(`${u}?a=stock&v=${encodeURIComponent(token)}`,{credentials:'omit',cache:'no-store',redirect:'follow',signal:ac.signal});
     const d=await r.json();
     if(u!==url) return;
-    if(d&&d.err==='link'){ dead=true; try{ localStorage.removeItem(LS+openLink.id); }catch(e){} render(); return; }
+    if(d&&d.err==='link'){ dead=true; try{ localStorage.removeItem(LS+openLink.id); if(localStorage.getItem(LAST)===token) localStorage.removeItem(LAST); }catch(e){} render(); return; }
     if(!d||!d.ok||!Array.isArray(d.items)) throw new Error('bad');
     const hit=data&&seen?d.items.map((x,i)=>data.items[i]&&data.items[i].n===x.n&&data.items[i].q!==x.q?i:-1).filter(i=>i>=0):[];
     data={name:d.name,t:d.t,items:d.items}; fresh=seen=true; fail='';
-    try{ localStorage.setItem(LS+openLink.id,JSON.stringify(data)); }catch(e){}
+    try{ localStorage.setItem(LS+openLink.id,JSON.stringify(data)); localStorage.setItem(LAST,token); }catch(e){}
     render(hit);
+    if(window.A2HS) A2HS.init({name:data.name+'庫存',andName:'庫存',color:'#0f766e',manifest:'manifest.json'});
   }catch(e){ if(u===url){ fail='x'; render(); } }
   finally{ clearTimeout(to); busy=false; }
 }
