@@ -50,7 +50,7 @@ main{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
 'use strict';
 // 網址 # 後面是連結碼：一組連結碼只看得到自己那一份。資料位址用連結碼加密放在下面，沒有連結碼解不開；停用由資料那一端控制。
 const LINKS=/*LINKS*/{"d499047cb97f894c": "dtqiKA7ocAs1UAXJ5aIJalAbB7zo0vocFjoqrYzo3Z/AHP5+7JOCu0gw2oZMqwRny+0I2dCKCFqpter3WaLZwCqXtzp9W0bABgnLmz8KMeQMBv8lxyY6r2dgco2GSPWbT5WDIxTKbt0wCZvSi388zZFdON2ApLRRwyhJ/pgwrkOV+X6K+wg5BJzvTR8=", "eff029ae14b6c2e0": "aPePDOae5hwzjxV2jszTTAg30JIMqjHbj8wTpER1ph2FmPl6dHe/Nq+Pg88VrOGB0dQGvNCoc5Pa93EO+ubeGI73rZQJLSn0AWYg/5bdPu5cw9mhPTzwIIQ6sGRE7aiwzpkTyoTT3QDQ5hlnY5vl/vLe7rZZ3aSTLAy+OBl7PqohXkIl0CTZmE23Y3I="}/*END*/;
-const EVERY=20000, OLD=90000, LS='stockView_';
+const EVERY=30000, OLD=120000, LS='stockView_';
 const $=id=>document.getElementById(id), enc=s=>new TextEncoder().encode(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc(s)));
