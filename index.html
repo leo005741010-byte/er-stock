@@ -41,6 +41,14 @@ main{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
 .stale .q{opacity:.4}
 .msg{background:#fff3f1;border:1px solid #f3c8c1;color:var(--bad);border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:16px}
 .load{padding:40px 0;text-align:center;color:var(--mut);font-size:17px}
+h2.sec{margin:22px 4px 8px;font-size:19px}
+.log .lr{display:grid;grid-template-columns:58px 30px 96px 1fr auto;gap:8px;align-items:center;padding:11px 16px;border-top:1px solid var(--line);font-size:17px;font-variant-numeric:tabular-nums;transition:background 1.2s}
+.log .lr.hit{background:var(--flash);transition:none}
+.log .lr.lh{color:var(--mut);font-size:13px;padding:9px 16px;border-top:0}
+.log .mh{display:flex;justify-content:space-between;padding:9px 16px;background:#eaf2f0;border-top:1px solid var(--line);font-weight:700;font-size:15px}
+.log .x{color:var(--main);font-weight:700}
+.log .e{padding:16px;color:var(--mut)}
+.stale.log .lr:not(.lh){opacity:.45}
 </style>
 </head>
 <body>
@@ -55,11 +63,12 @@ const EVERY=30000, OLD=120000, LS='stockView_', LAST='stockView_last';   // LAST
 const $=id=>document.getElementById(id), enc=s=>new TextEncoder().encode(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc(s)));
+let log=null;   // 使用紀錄（有病人的姓、病歷號末 3 碼）：只放記憶體，不存在手機裡
 let token='', url='', data=null, fresh=false, seen=false, fail='', dead=false, busy=false, timer=0;
 
 async function openLink(){
   token=decodeURIComponent((location.hash||'').replace(/^#/,'').split(/[?&]/)[0]).trim();
-  url=''; data=null; fresh=seen=busy=false; fail=''; dead=false;
+  url=''; data=null; log=null; fresh=seen=busy=false; fail=''; dead=false;
   if(!token){ try{ token=localStorage.getItem(LAST)||''; }catch(e){} if(token) history.replaceState(null,'','#'+token); }
   if(!token){ dead=true; return; }
   const id=Array.from((await sha('i:'+token)).slice(0,8),b=>b.toString(16).padStart(2,'0')).join('');
@@ -72,7 +81,24 @@ async function openLink(){
 }
 const p2=n=>String(n).padStart(2,'0');
 function fmtTime(t){ const d=new Date(t); return `${d.getMonth()+1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; }
-function render(hit){
+const ymLabel=d=>d?`${+d.slice(0,4)-1911}年${+d.slice(5,7)}月`:'沒有日期';
+const md=d=>d?`${+d.slice(5,7)}/${+d.slice(8,10)}`:'—';
+function logKeys(a){ const c={}; return a.map(x=>{ const k=[x.d,x.s,x.m,x.doc,x.q,x.n].join('|'); c[k]=(c[k]||0)+1; return k+'#'+c[k]; }); }
+function logHtml(lhit){
+  if(!log) return '';
+  const names=[...new Set(log.map(x=>x.n))], ks=logKeys(log), one=names.length<=1;
+  let h=`<h2 class="sec">${esc(one&&names[0]?names[0]+' ':'')}使用紀錄</h2><div class="list log${fresh?'':' stale'}">`;
+  if(!log.length) return h+'<div class="e">還沒有使用紀錄</div></div>';
+  h+='<div class="lr lh"><span>日期</span><span>姓</span><span>病歷號末3碼</span><span>醫師</span><span></span></div>';
+  let ym=null;
+  log.forEach((x,i)=>{
+    const m=ymLabel(x.d);
+    if(m!==ym){ ym=m; const n=log.filter(y=>ymLabel(y.d)===m).reduce((a,y)=>a+(y.q||0),0); h+=`<div class="mh"><span>${esc(m)}</span><span>共 ${n}</span></div>`; }
+    h+=`<div class="lr${lhit&&lhit.includes(ks[i])?' hit':''}"><span>${esc(md(x.d))}</span><span>${esc(x.s)}</span><span>${esc(String(x.m||'').padStart(3,'*'))}</span><span>${esc(x.doc)}${one?'':` <small>${esc(x.n)}</small>`}</span><span class="x">${x.q>1?'×'+esc(x.q):''}</span></div>`;
+  });
+  return h+'</div>';
+}
+function render(hit,lhit){
   if(dead){ $('time').textContent=''; $('view').innerHTML='<div class="msg">這個連結不能用了，請跟急診要新的連結。</div>'; return; }
   if(data){
     $('name').textContent=data.name+' 庫存'; document.title=data.name+' 庫存';
@@ -82,9 +108,9 @@ function render(hit){
   const body=!data?(fail?'':'<div class="load">讀取中…</div>')
     :`<div class="list${fresh?'':' stale'}">`+data.items.map((x,i)=>
       `<div class="row${hit&&hit.includes(i)?' hit':''}"><span class="n">${esc(x.n)}</span>`+
-      (x.q==null?'<span class="q none">—</span>':`<span class="q${x.q<=0?' zero':''}">${esc(x.q)}</span>`)+'</div>').join('')+'</div>';
+      (x.q==null?'<span class="q none">—</span>':`<span class="q${x.q<=0?' zero':''}">${esc(x.q)}</span>`)+'</div>').join('')+'</div>'+logHtml(lhit);
   $('view').innerHTML=(fail?`<div class="msg">連不上，${data?'下面是 '+fmtTime(data.t)+' 的數字，':''}會自動再試。</div>`:'')+body;
-  if(hit&&hit.length) setTimeout(()=>document.querySelectorAll('.row.hit').forEach(x=>x.classList.remove('hit')),1500);
+  if((hit&&hit.length)||(lhit&&lhit.length)) setTimeout(()=>document.querySelectorAll('.hit').forEach(x=>x.classList.remove('hit')),1500);
 }
 async function load(){
   if(!url||busy||dead) return; busy=true;
@@ -96,9 +122,12 @@ async function load(){
     if(d&&d.err==='link'){ dead=true; try{ localStorage.removeItem(LS+openLink.id); if(localStorage.getItem(LAST)===token) localStorage.removeItem(LAST); }catch(e){} render(); return; }
     if(!d||!d.ok||!Array.isArray(d.items)) throw new Error('bad');
     const hit=data&&seen?d.items.map((x,i)=>data.items[i]&&data.items[i].n===x.n&&data.items[i].q!==x.q?i:-1).filter(i=>i>=0):[];
+    const nl=Array.isArray(d.log)?d.log:null, old=log&&seen?new Set(logKeys(log)):null;
+    const lhit=nl&&old?logKeys(nl).filter(k=>!old.has(k)):[];
+    log=nl;
     data={name:d.name,t:d.t,items:d.items}; fresh=seen=true; fail='';
     try{ localStorage.setItem(LS+openLink.id,JSON.stringify(data)); localStorage.setItem(LAST,token); }catch(e){}
-    render(hit);
+    render(hit,lhit);
     if(window.A2HS) A2HS.init({name:data.name+'庫存',andName:'庫存',color:'#0f766e',manifest:'manifest.json'});
   }catch(e){ if(u===url){ fail='x'; render(); } }
   finally{ clearTimeout(to); busy=false; }
