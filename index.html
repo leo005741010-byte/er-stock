@@ -41,20 +41,21 @@ main{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
 .stale .q{opacity:.4}
 .msg{background:#fff3f1;border:1px solid #f3c8c1;color:var(--bad);border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:16px}
 .load{padding:40px 0;text-align:center;color:var(--mut);font-size:17px}
-details.log{margin-top:16px}
-details.log>summary{display:flex;align-items:center;gap:10px;padding:15px 18px;font-size:19px;font-weight:700;cursor:pointer;list-style:none;transition:background 1.2s}
+h2.sec{margin:22px 4px 8px;font-size:19px}
+details.log{margin-bottom:10px}
+details.log>summary{display:flex;align-items:center;gap:10px;padding:15px 18px;font-size:18px;font-weight:700;cursor:pointer;list-style:none;transition:background 1.2s}
 details.log>summary::-webkit-details-marker{display:none}
 details.log>summary:after{content:"";width:9px;height:9px;border:solid var(--mut);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .2s}
 details.log[open]>summary:after{transform:rotate(-135deg);margin-top:4px}
 details.log>summary .c{margin-left:auto;font-size:15px;font-weight:600;color:var(--mut)}
 details.log>summary.hit{background:var(--flash);transition:none}
-.log .lr{display:grid;grid-template-columns:64px 52px 72px 1fr auto;gap:8px;align-items:center;padding:11px 16px;border-top:1px solid var(--line);font-size:17px;font-variant-numeric:tabular-nums;transition:background 1.2s}
+.log .lr{display:grid;grid-template-columns:34px 52px 40px 60px 1fr auto;gap:8px;align-items:center;padding:11px 16px;border-top:1px solid var(--line);font-size:17px;font-variant-numeric:tabular-nums;transition:background 1.2s}
 .log .lr.hit{background:var(--flash);transition:none}
 .log .lr.lh{color:var(--mut);font-size:13px;padding:9px 16px;border-top:0}
-.log .mh{display:flex;justify-content:space-between;padding:9px 16px;background:#eaf2f0;border-top:1px solid var(--line);font-weight:700;font-size:15px}
 .log .x{color:var(--main);font-weight:700}
-.log .e{padding:16px;color:var(--mut)}
-.stale.log .lr:not(.lh){opacity:.45}
+.log .no{color:var(--mut);font-size:15px}
+.log .e{padding:16px 18px;color:var(--mut)}
+.stale .log .lr:not(.lh){opacity:.45}
 </style>
 </head>
 <body>
@@ -69,13 +70,13 @@ const EVERY=30000, OLD=120000, LS='stockView_', LAST='stockView_last';   // LAST
 const $=id=>document.getElementById(id), enc=s=>new TextEncoder().encode(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc(s)));
-let log=null, logOpen=false;   // logOpen：使用紀錄展開了沒（只記在這次開著的期間）
+let log=null, logOpen=new Set();   // logOpen：展開了哪幾個月（只記在這次開著的期間，每次打開都收起）
 // 使用紀錄（有病人的姓、病歷號末 3 碼）：只放記憶體，不存在手機裡
 let token='', url='', data=null, fresh=false, seen=false, fail='', dead=false, busy=false, timer=0;
 
 async function openLink(){
   token=decodeURIComponent((location.hash||'').replace(/^#/,'').split(/[?&]/)[0]).trim();
-  url=''; data=null; log=null; fresh=seen=busy=false; fail=''; dead=false;
+  url=''; data=null; log=null; logOpen=new Set(); fresh=seen=busy=false; fail=''; dead=false;
   if(!token){ try{ token=localStorage.getItem(LAST)||''; }catch(e){} if(token) history.replaceState(null,'','#'+token); }
   if(!token){ dead=true; return; }
   const id=Array.from((await sha('i:'+token)).slice(0,8),b=>b.toString(16).padStart(2,'0')).join('');
@@ -94,18 +95,22 @@ function logKeys(a){ const c={}; return a.map(x=>{ const k=[x.d,x.s,x.m,x.doc,x.
 function logHtml(lhit){
   if(!log) return '';
   const names=[...new Set(log.map(x=>x.n))], ks=logKeys(log), one=names.length<=1;
-  const top=log.length?ymLabel(log[0].d):'', topN=log.filter(y=>ymLabel(y.d)===top).reduce((a,y)=>a+(y.q||0),0);
-  let h=`<details class="list log${fresh?'':' stale'}" id="logbox"${logOpen?' open':''}><summary${lhit&&lhit.length?' class="hit"':''}>${esc(one&&names[0]?names[0]+' ':'')}使用紀錄`+
-    (log.length?`<span class="c">${esc(top.replace(/^\d+年/,''))} 共 ${topN}</span>`:'')+'</summary>';
-  if(!log.length) return h+'<div class="e">還沒有使用紀錄</div></details>';
-  h+='<div class="lr lh"><span>日期</span><span>姓</span><span>末三碼</span><span>開單</span><span></span></div>';
-  let ym=null;
-  log.forEach((x,i)=>{
-    const m=ymLabel(x.d);
-    if(m!==ym){ ym=m; const n=log.filter(y=>ymLabel(y.d)===m).reduce((a,y)=>a+(y.q||0),0); h+=`<div class="mh"><span>${esc(m)}</span><span>共 ${n}</span></div>`; }
-    h+=`<div class="lr${lhit&&lhit.includes(ks[i])?' hit':''}"><span>${esc(md(x.d))}</span><span>${esc(x.s)}</span><span>${esc(String(x.m||'').padStart(3,'*'))}</span><span>${esc(String(x.doc||'').charAt(0))}${one?'':` <small>${esc(x.n)}</small>`}</span><span class="x">${x.q>1?'×'+esc(x.q):''}</span></div>`;
+  let h=`<div class="${fresh?'':'stale'}"><h2 class="sec">${esc(one&&names[0]?names[0]+' ':'')}使用紀錄</h2>`;
+  if(!log.length) return h+'<div class="list log"><div class="e">還沒有使用紀錄</div></div></div>';
+  // 每個月一張卡、新的月份在上面；月份裡照日期由舊到新往下排，序號＝這個月的第幾個（一筆用 2 個就寫 3–4）
+  const by={};
+  log.forEach((x,i)=>{ const ym=(x.d||'').slice(0,7); (by[ym]=by[ym]||{m:ymLabel(x.d),ym,rows:[]}).rows.push({x,k:ks[i],i}); });
+  const months=Object.values(by).sort((p,q)=>p.ym&&q.ym?(p.ym<q.ym?1:-1):(p.ym?-1:1));   // 新的月份在上、沒有日期的放最後
+  months.forEach(g=>g.rows.sort((p,q)=>p.x.d<q.x.d?-1:p.x.d>q.x.d?1:q.i-p.i));   // 同一天照試算表的順序（傳來的是新到舊，所以 i 大的在前）
+  months.forEach(g=>{
+    let no=0; const hitM=g.rows.some(o=>lhit&&lhit.includes(o.k));
+    const rows=g.rows.map(o=>{ const x=o.x, q=Math.max(1,x.q||1), a=no+1; no+=q;
+      return `<div class="lr${lhit&&lhit.includes(o.k)?' hit':''}"><span class="no">${a}${q>1?'–'+no:''}</span><span>${esc(md(x.d))}</span><span>${esc(x.s)}</span>`+
+        `<span>${esc(String(x.m||'').padStart(3,'*'))}</span><span>${esc(String(x.doc||'').charAt(0))}${one?'':` <small>${esc(x.n)}</small>`}</span><span class="x">${q>1?'×'+q:''}</span></div>`; }).join('');
+    h+=`<details class="list log" data-ym="${esc(g.m)}"${logOpen.has(g.m)?' open':''}><summary${hitM?' class="hit"':''}>${esc(g.m)}<span class="c">共 ${no}</span></summary>`+
+      '<div class="lr lh"><span>序</span><span>日期</span><span>姓</span><span>末三碼</span><span>開單</span><span></span></div>'+rows+'</details>';
   });
-  return h+'</details>';
+  return h+'</div>';
 }
 function render(hit,lhit){
   if(dead){ $('time').textContent=''; $('view').innerHTML='<div class="msg">這個連結不能用了，請跟急診要新的連結。</div>'; return; }
@@ -118,9 +123,9 @@ function render(hit,lhit){
     :`<div class="list${fresh?'':' stale'}">`+data.items.map((x,i)=>
       `<div class="row${hit&&hit.includes(i)?' hit':''}"><span class="n">${esc(x.n)}</span>`+
       (x.q==null?'<span class="q none">—</span>':`<span class="q${x.q<=0?' zero':''}">${esc(x.q)}</span>`)+'</div>').join('')+'</div>'+logHtml(lhit);
-  const lb0=$('logbox'); if(lb0) logOpen=lb0.open;
+  document.querySelectorAll('details[data-ym]').forEach(d=>{ if(d.open) logOpen.add(d.dataset.ym); else logOpen.delete(d.dataset.ym); });
   $('view').innerHTML=(fail?`<div class="msg">連不上，${data?'下面是 '+fmtTime(data.t)+' 的數字，':''}會自動再試。</div>`:'')+body;
-  const lb=$('logbox'); if(lb) lb.addEventListener('toggle',()=>{ logOpen=lb.open; });
+  document.querySelectorAll('details[data-ym]').forEach(d=>d.addEventListener('toggle',()=>{ if(d.open) logOpen.add(d.dataset.ym); else logOpen.delete(d.dataset.ym); }));
   if((hit&&hit.length)||(lhit&&lhit.length)) setTimeout(()=>document.querySelectorAll('.hit').forEach(x=>x.classList.remove('hit')),1500);
 }
 async function load(){
