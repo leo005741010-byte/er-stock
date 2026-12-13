@@ -42,6 +42,7 @@ main{padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
 .msg{background:#fff3f1;border:1px solid #f3c8c1;color:var(--bad);border-radius:12px;padding:12px 16px;margin-bottom:12px;font-size:16px}
 .load{padding:40px 0;text-align:center;color:var(--mut);font-size:17px}
 h2.sec{margin:22px 4px 8px;font-size:19px}
+h3.sec{margin:18px 4px 8px;font-size:17px;color:var(--mut)}
 details.log{margin-bottom:10px}
 details.log>summary{display:flex;align-items:center;gap:10px;padding:15px 18px;font-size:18px;font-weight:700;cursor:pointer;list-style:none;transition:background 1.2s}
 details.log>summary::-webkit-details-marker{display:none}
@@ -71,13 +72,13 @@ const npOf=v=>{ const t=String(v||''); return t==='門診'?t:t.charAt(0); };   /
 const $=id=>document.getElementById(id), enc=s=>new TextEncoder().encode(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const sha=async s=>new Uint8Array(await crypto.subtle.digest('SHA-256',enc(s)));
-let log=null, logOpen=new Set();   // logOpen：展開了哪幾個月（只記在這次開著的期間，每次打開都收起）
+let log=null, cf={}, logOpen=new Set();   // cf：各品項給到哪天（那天以前＝已確認）   // logOpen：展開了哪幾個月（只記在這次開著的期間，每次打開都收起）
 // 使用紀錄（有病人的姓、病歷號末 3 碼）：只放記憶體，不存在手機裡
 let token='', url='', data=null, fresh=false, seen=false, fail='', dead=false, busy=false, timer=0;
 
 async function openLink(){
   token=decodeURIComponent((location.hash||'').replace(/^#/,'').split(/[?&]/)[0]).trim();
-  url=''; data=null; log=null; logOpen=new Set(); fresh=seen=busy=false; fail=''; dead=false;
+  url=''; data=null; log=null; cf={}; logOpen=new Set(); fresh=seen=busy=false; fail=''; dead=false;
   if(!token){ try{ token=localStorage.getItem(LAST)||''; }catch(e){} if(token) history.replaceState(null,'','#'+token); }
   if(!token){ dead=true; return; }
   const id=Array.from((await sha('i:'+token)).slice(0,8),b=>b.toString(16).padStart(2,'0')).join('');
@@ -92,25 +93,32 @@ const p2=n=>String(n).padStart(2,'0');
 function fmtTime(t){ const d=new Date(t); return `${d.getMonth()+1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`; }
 const ymLabel=d=>d?`${+d.slice(0,4)-1911}年${+d.slice(5,7)}月`:'沒有日期';
 const md=d=>d?`${+d.slice(5,7)}/${+d.slice(8,10)}`:'—';
+const dayIso=t=>{ const d=new Date(t); return `${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}`; };
 function logKeys(a){ const c={}; return a.map(x=>{ const k=[x.d,x.s,x.m,x.doc,x.q,x.n].join('|'); c[k]=(c[k]||0)+1; return k+'#'+c[k]; }); }
 function logHtml(lhit){
   if(!log) return '';
   const names=[...new Set(log.map(x=>x.n))], ks=logKeys(log), one=names.length<=1;
   let h=`<div class="${fresh?'':'stale'}"><h2 class="sec">${esc(one&&names[0]?names[0]+' ':'')}使用紀錄</h2>`;
   if(!log.length) return h+'<div class="list log"><div class="e">還沒有使用紀錄</div></div></div>';
-  // 每個月一張卡、新的月份在上面；月份裡照日期由舊到新往下排，序號＝這個月的第幾個（一筆用 2 個就寫 3–4）
-  const by={};
-  log.forEach((x,i)=>{ const ym=(x.d||'').slice(0,7); (by[ym]=by[ym]||{m:ymLabel(x.d),ym,rows:[]}).rows.push({x,k:ks[i],i}); });
-  const months=Object.values(by).sort((p,q)=>p.ym&&q.ym?(p.ym<q.ym?1:-1):(p.ym?-1:1));   // 新的月份在上、沒有日期的放最後
-  months.forEach(g=>g.rows.sort((p,q)=>p.x.d<q.x.d?-1:p.x.d>q.x.d?1:q.i-p.i));   // 同一天照試算表的順序（傳來的是新到舊，所以 i 大的在前）
-  months.forEach(g=>{
-    let no=0; const hitM=g.rows.some(o=>lhit&&lhit.includes(o.k));
-    const rows=g.rows.map(o=>{ const x=o.x, q=Math.max(1,x.q||1), a=no+1; no+=q;
+  // 2026-12-13：分「尚未確認」（不分月份）和「已確認」（每個月一張、新的月份在上，只列近 60 天）。已確認＝那個品項給到那天（含）以前。
+  // 每張卡裡照日期由舊到新往下排，序號＝這張卡的第幾個（一筆用 2 個就寫 3–4）
+  const ok=x=>!!(x.d&&cf[x.n]&&x.d<=cf[x.n]), from=dayIso(Date.now()-60*864e5), un=[], by={};
+  log.forEach((x,i)=>{ const o={x,k:ks[i],i};
+    if(!ok(x)){ un.push(o); return; }
+    if(x.d<from) return;
+    const ym=x.d.slice(0,7); (by[ym]=by[ym]||{m:ymLabel(x.d),ym,rows:[]}).rows.push(o); });
+  const srt=a=>a.sort((p,q)=>p.x.d<q.x.d?-1:p.x.d>q.x.d?1:q.i-p.i);   // 同一天照試算表的順序（傳來的是新到舊，所以 i 大的在前）
+  const card=(key,title,rows)=>{
+    let no=0; const hitM=rows.some(o=>lhit&&lhit.includes(o.k));
+    const body=rows.map(o=>{ const x=o.x, q=Math.max(1,x.q||1), a=no+1; no+=q;
       return `<div class="lr${lhit&&lhit.includes(o.k)?' hit':''}"><span class="no">${a}${q>1?'–'+no:''}</span><span>${esc(md(x.d))}</span><span>${esc(x.s)}</span>`+
         `<span>${esc(String(x.m||'').padStart(3,'*'))}</span><span>${esc(String(x.doc||'').charAt(0))}</span><span>${esc(npOf(x.np))||'—'}${one?'':` <small>${esc(x.n)}</small>`}</span><span class="x">${q>1?'×'+q:''}</span></div>`; }).join('');
-    h+=`<details class="list log" data-ym="${esc(g.m)}"${logOpen.has(g.m)?' open':''}><summary${hitM?' class="hit"':''}>${esc(g.m)}<span class="c">共 ${no}</span></summary>`+
-      '<div class="lr lh"><span>序</span><span>日期</span><span>姓</span><span>末三碼</span><span>開單</span><span>專師</span><span></span></div>'+rows+'</details>';
-  });
+    return `<details class="list log" data-ym="${esc(key)}"${logOpen.has(key)?' open':''}><summary${hitM?' class="hit"':''}>${esc(title)}<span class="c">共 ${no}</span></summary>`+
+      (rows.length?'<div class="lr lh"><span>序</span><span>日期</span><span>姓</span><span>末三碼</span><span>開單</span><span>專師</span><span></span></div>'+body:'<div class="e">沒有</div>')+'</details>';
+  };
+  h+=card('u','尚未確認',srt(un));
+  const months=Object.values(by).sort((p,q)=>p.ym<q.ym?1:-1);
+  if(months.length) h+='<h3 class="sec">已確認</h3>'+months.map(g=>card(g.ym,g.m,srt(g.rows))).join('');
   return h+'</div>';
 }
 function render(hit,lhit){
@@ -141,7 +149,7 @@ async function load(){
     const hit=data&&seen?d.items.map((x,i)=>data.items[i]&&data.items[i].n===x.n&&data.items[i].q!==x.q?i:-1).filter(i=>i>=0):[];
     const nl=Array.isArray(d.log)?d.log:null, old=log&&seen?new Set(logKeys(log)):null;
     const lhit=nl&&old?logKeys(nl).filter(k=>!old.has(k)):[];
-    log=nl;
+    log=nl; cf=d.cf&&typeof d.cf==='object'?d.cf:{};
     data={name:d.name,t:d.t,items:d.items}; fresh=seen=true; fail='';
     try{ localStorage.setItem(LS+openLink.id,JSON.stringify(data)); localStorage.setItem(LAST,token); }catch(e){}
     render(hit,lhit);
