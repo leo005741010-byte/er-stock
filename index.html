@@ -49,6 +49,11 @@ details.log>summary::-webkit-details-marker{display:none}
 details.log>summary:after{content:"";width:9px;height:9px;border:solid var(--mut);border-width:0 2.5px 2.5px 0;transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .2s}
 details.log[open]>summary:after{transform:rotate(-135deg);margin-top:4px}
 details.log>summary .c{margin-left:auto;font-size:15px;font-weight:600;color:var(--mut)}
+details.log>summary{flex-wrap:wrap}
+details.log>summary:after{order:1}
+details.log>summary .sum{order:2;flex-basis:100%;display:flex;flex-wrap:wrap;gap:4px 18px;font-size:16px;font-weight:600;color:var(--mut)}
+details.log>summary .sum span{white-space:nowrap}
+details.log>summary .sum b{color:var(--main);font-size:18px;font-variant-numeric:tabular-nums}
 details.log>summary.hit{background:var(--flash);transition:none}
 .log .lr{display:grid;grid-template-columns:30px 50px 34px 54px 40px 1fr auto;gap:6px;align-items:center;padding:11px 16px;border-top:1px solid var(--line);font-size:17px;font-variant-numeric:tabular-nums;transition:background 1.2s}
 .log .lr.hit{background:var(--flash);transition:none}
@@ -113,7 +118,11 @@ function logHtml(lhit){
     const body=rows.map(o=>{ const x=o.x, q=Math.max(1,x.q||1), a=no+1; no+=q;
       return `<div class="lr${lhit&&lhit.includes(o.k)?' hit':''}"><span class="no">${a}${q>1?'–'+no:''}</span><span>${esc(md(x.d))}</span><span>${esc(x.s)}</span>`+
         `<span>${esc(String(x.m||'').padStart(3,'*'))}</span><span>${esc(String(x.doc||'').charAt(0))}</span><span>${esc(npOf(x.np))||'—'}${one?'':` <small>${esc(x.n)}</small>`}</span><span class="x">${q>1?'×'+q:''}</span></div>`; }).join('');
-    return `<details class="list log" data-ym="${esc(key)}"${logOpen.has(key)?' open':''}><summary${hitM?' class="hit"':''}>${esc(title)}<span class="c">共 ${no}</span></summary>`+
+    // 各品項用量（2026-12-22）：照上面庫存的順序，沒用到的不列；只有一種品項時「共 N」就是了，不重複寫
+    const use={}; rows.forEach(o=>{ use[o.x.n]=(use[o.x.n]||0)+Math.max(1,o.x.q||1); });
+    const ord=data?data.items.map(i=>i.n):[], rk=n=>{ const i=ord.indexOf(n); return i<0?999:i; };
+    const sum=one||!rows.length?'':'<span class="sum">'+Object.keys(use).sort((a,b)=>rk(a)-rk(b)).map(n=>`<span>${esc(n)} <b>${use[n]}</b></span>`).join('')+'</span>';
+    return `<details class="list log" data-ym="${esc(key)}"${logOpen.has(key)?' open':''}><summary${hitM?' class="hit"':''}>${esc(title)}<span class="c">共 ${no}</span>${sum}</summary>`+
       (rows.length?'<div class="lr lh"><span>序</span><span>日期</span><span>姓</span><span>末三碼</span><span>開單</span><span>專師</span><span></span></div>'+body:'<div class="e">沒有</div>')+'</details>';
   };
   h+=card('u','尚未確認',srt(un));
