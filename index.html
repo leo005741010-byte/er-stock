@@ -14,6 +14,9 @@
 <meta name="apple-mobile-web-app-title" content="庫存">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- 加速（2026-12-22）：先跟 Google 連好線；a2hs.js 改 defer，不擋讀庫存 -->
+<link rel="preconnect" href="https://script.google.com" crossorigin>
+<link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
 <title>庫存</title>
 <style>
 :root{--bg:#f1f5f4;--card:#fff;--ink:#12211f;--mut:#667572;--line:#e1e8e6;--main:#0f766e;--bad:#c62828;--flash:#d3f3ea}
@@ -67,7 +70,7 @@ details.log>summary.hit{background:var(--flash);transition:none}
 <body>
 <header><div class="in"><h1 id="name">庫存</h1><div id="time"></div></div></header>
 <main><div class="in" id="view"><div class="load">讀取中…</div></div></main>
-<script src="a2hs.js"></script>
+<script src="a2hs.js" defer></script>
 <script>
 'use strict';
 // 網址 # 後面是連結碼：一組連結碼只看得到自己那一份。資料位址用連結碼加密放在下面，沒有連結碼解不開；停用由資料那一端控制。
