@@ -6,6 +6,16 @@
 <script>/* iPhone 防放大（全 App 統一，主任 2026-10-17）：iPhone／iPad 點輸入框不自動放大，兩指放大照常；Android 不加 maximum-scale（會連兩指放大都鎖掉） */
 (function(){var m=document.querySelector('meta[name=viewport]');if(m&&(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1))&&m.content.indexOf('maximum-scale')<0)m.content+=',maximum-scale=1';})();</script>
 <style>html,body,*{touch-action:manipulation}/* 連點兩下不放大，兩指放大照常 */</style>
+<style>html,body{overscroll-behavior:none}/* 不要上下拉（主任 2026-12-30）：到頂、到底就停住，不會整頁被拉開，也不會下拉重新整理 */</style>
+<script>/* 不要上下拉：iPhone 內容不夠長時上面那行 CSS 擋不住，所以到頂還往下拉、到底還往上拉時直接擋掉；一般捲動、兩指放大照常 */
+(function(){var y=0,x=0,on=false;
+document.addEventListener('touchstart',function(e){on=e.touches.length===1&&!(e.target.closest&&e.target.closest('#a2-mask'));if(on){y=e.touches[0].clientY;x=e.touches[0].clientX;}},{passive:true});
+document.addEventListener('touchmove',function(e){
+if(!on||e.touches.length!==1||!e.cancelable||(window.visualViewport&&visualViewport.scale>1.01))return;
+var dy=e.touches[0].clientY-y,dx=e.touches[0].clientX-x,r=document.scrollingElement||document.documentElement;
+if(Math.abs(dy)<=Math.abs(dx))return;
+if((dy>0&&r.scrollTop<=0)||(dy<0&&r.scrollTop+window.innerHeight>=r.scrollHeight-1))e.preventDefault();
+},{passive:false});})();</script>
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0f766e">
